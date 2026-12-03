@@ -27,8 +27,11 @@ handshake. The boot fails after 30 seconds with:
     It was started on port NNNNN but never answered the boot handshake.
 
 Don't debug this, and don't try PipeWire, `snd-aloop` or ALSA settings.
-Give the engine a dummy JACK server and tell Sonic Pi to use JACK. These
-steps are known to work:
+Give the engine a dummy JACK server and tell Sonic Pi to use JACK. Two
+routes are known to work. Try Route A first. If it doesn't boot, or you're
+on a release package instead of a checkout, use Route B.
+
+### Route A: build from the checkout and set `audio-driver`
 
 ```bash
 # 1. Build dependencies (Ubuntu 24.04; the Rust toolchain must be on PATH too)
@@ -66,6 +69,67 @@ It finds the server through `SONIC_PI_HOME`, which also holds the
 `audio-driver` setting. Without the variables it starts a second,
 JACK-less service, and that one hangs at boot.
 
+### Route B: name the JACK device in the audio settings file
+
+Use this if Route A doesn't boot, or to run a release package without
+building. Tested: Ubuntu 24.04 container, root, release
+`sonicpi-cli_0.1.0-rc7_ubuntu-24.04_amd64.deb` (Sonic Pi 5.0.0,
+SuperSonic 0.71.0), default home `~/.sonic-pi`, none of Route A's four
+variables set.
+
+How it differs from Route A: same dummy JACK server, but the device is
+named in `v5-audio-settings.toml`. Sonic Pi passes `sound_card_name` to
+SuperSonic as `-H`, so SuperSonic opens JACK directly.
+
+```bash
+# 1. Install the release (or build as in Route A and use build/bin/sonicpi below)
+apt-get install -y --no-install-recommends ./sonicpi-cli_<version>_ubuntu-24.04_amd64.deb jackd2 ffmpeg
+
+# 2. Dummy JACK, running BEFORE Sonic Pi boots
+export XDG_RUNTIME_DIR=/tmp/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR
+(jackd -n default -d dummy -r 48000 -p 1024 > /tmp/jackd.log 2>&1 &)
+jack_wait -w -t 10               # prints "server is available"
+
+# 3. Optional: check the device name SuperSonic sees ("JACK : system", 48000, 2 out)
+/usr/lib/sonicpi-cli/sonic-pi/app/server/native/sonic-pi-supersonic --list-devices 2>&1 | grep -A3 'JACK :'
+
+# 4. Name that device. Appending works whether or not the file exists yet
+#    (the template only has commented-out keys and no [tables]).
+F=${SONIC_PI_HOME:-$HOME}/.sonic-pi/config/v5-audio-settings.toml
+mkdir -p "$(dirname "$F")"
+grep -q '^sound_card_name' "$F" 2>/dev/null ||
+  printf 'sound_card_name = "JACK : system"\nsound_card_sample_rate = 48000\n' >> "$F"
+
+# 5. Play and record. The service starts on demand (systemd's user instance
+#    isn't reachable in a container, so `sonicpi doctor` says so; ignore it).
+#    If a server was already running from before step 4: sonicpi reboot
+sonicpi run song.rb --record /abs/path/out.wav --no-synths
+```
+
+Success shows in `~/.sonic-pi/log/supersonic.log`:
+`-H 'JACK : system' -> JACK : system` and
+`aboutToStart: device='system' type='JACK' sr=48000`.
+If it still says `headless (no audio device)`, JACK was down when the
+server booted, or step 4 didn't write the file. Fix that, then `sonicpi reboot`.
+
+Rules:
+- `sound_card_sample_rate` must equal JACK's `-r`.
+- Use the same `XDG_RUNTIME_DIR` in every shell that runs `sonicpi`. If you
+  set Route A's four variables, export all of them in every shell too.
+- `run --record` writes 48 kHz stereo 24-bit WAV, and it may include
+  trailing silence: everything up to the code's last `sleep`, plus
+  `--linger` (2 s by default). A 75 s piece can take over 90 s, so give the
+  command a long timeout and wait for `Recorded to ...` before reading the file.
+
+To make an MP3, find where the music ends, then trim, fade and encode:
+
+```bash
+ffmpeg -i out.wav -af "silencedetect=n=-50dB:d=1,volumedetect" -f null - 2>&1 | grep -E 'silence_start|max_volume'
+# END = last silence_start + ~2 s; GAIN = about -1 minus max_volume (dB)
+ffmpeg -i out.wav -af "atrim=0:END,afade=t=out:st=END-2.5:d=2.5,volume=GAINdB,alimiter=limit=0.95" \
+  -c:a libmp3lame -q:a 2 out.mp3
+```
+
 ### Checking that sound came out
 
 `sonicpi record` captures the engine's output whether or not a device is
@@ -95,7 +159,7 @@ EOF
   - `open /dev/snd/seq failed` is MIDI. It's harmless.
 - **Stopping and restarting.** `build/bin/sonicpi service stop` stops it, and `build/bin/sonicpi reboot` restarts the server after a config change. `sonicpi status` shows the state.
 - **Killing processes.** Don't use `pkill -f sonicpi`: the pattern also matches the shell running the command, which kills your own tool call. Use `pkill -x sonicpid`, or kill the pid that `sonicpi status` shows.
-- **Not this repository's job.** Don't install the `.deb` to test. Its Recommends pull in PipeWire, and none of the above needs it.
+- **Not this repository's job.** Don't install the `.deb` to test changes to this repository's code; build from the checkout. Route B installs a release `.deb` only to run music with a published release, and with `--no-install-recommends`, because its Recommends pull in PipeWire and none of the above needs it.
 
 ## Patching Sonic Pi
 
