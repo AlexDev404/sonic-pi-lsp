@@ -16,6 +16,7 @@ task needs one:
 | Go code, the CLI's flags and output | `make build`, `go vet ./...`, `go test ./...` (the service tests use a fake server in `internal/service/testdata`) |
 | The linter, the formatter, synth/FX/opt knowledge | `ruby -EUTF-8 lint/test/test_splint.rb` and `build/bin/sonicpi lint --use-defaults FILE`. These read the submodule's Ruby sources, not a built server. |
 | Hearing that code plays (a new synth, `run`, `record`, the service) | The built server and the container setup below |
+| macOS or Windows code (`*_darwin.go`, `*_windows.go`, `scripts/build-server-mac.sh`, the NSIS installer) | Cross-compile with `GOOS=darwin GOARCH=amd64 go vet ./...` (or `GOOS=windows`). The container can't run these, so the real check is CI: push, then read the `macos` and `windows` jobs of the Release workflow with `gh api`. |
 
 ## Running the server in a container
 

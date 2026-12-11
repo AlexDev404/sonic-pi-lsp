@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 )
 
 // StateDirs lists where a running service publishes its state file, in the
@@ -17,6 +18,11 @@ func StateDirs() []string {
 	}
 	if v := os.Getenv("XDG_RUNTIME_DIR"); v != "" {
 		return []string{filepath.Join(v, "sonic-pi-cli")}
+	}
+	if runtime.GOOS == "darwin" {
+		// Not $TMPDIR: a launchd agent may not get the per-user one a
+		// login shell has, and both sides must find the same file.
+		return []string{filepath.Join(UserDir(), "Library", "Application Support", "sonic-pi-cli", "run")}
 	}
 	return []string{filepath.Join(os.TempDir(), fmt.Sprintf("sonic-pi-cli-%d", os.Getuid()))}
 }
@@ -49,10 +55,14 @@ func writable(dir string) bool {
 
 // LogDir is where the service writes the session log: /var/log/sonic-pi/<user>
 // (the .deb creates /var/log/sonic-pi for this), falling back to
-// $XDG_STATE_HOME/sonic-pi-cli/log when /var/log is not writable.
+// $XDG_STATE_HOME/sonic-pi-cli/log when /var/log is not writable. On macOS
+// it is ~/Library/Logs/sonic-pi-cli, where Console.app shows it.
 func LogDir() string {
 	if v := os.Getenv("SONICPI_LOG_DIR"); v != "" {
 		return v
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(UserDir(), "Library", "Logs", "sonic-pi-cli")
 	}
 	sys := filepath.Join("/var/log/sonic-pi", userName())
 	if writable(sys) {

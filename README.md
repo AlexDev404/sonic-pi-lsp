@@ -1,7 +1,7 @@
 # sonicpi: Sonic Pi from the command line
 
 `sonicpi` is a full command-line client for [Sonic Pi](https://sonic-pi.net)
-on Linux and Windows. Write code in any editor, then:
+on Linux, Windows and macOS (Intel). Write code in any editor, then:
 
 ```sh
 sonicpi song.rb              # play it, and show the log as it plays
@@ -63,6 +63,13 @@ Windows service that starts with Windows. You can untick it; `sonicpi` then
 starts Sonic Pi itself when you first play something. A portable `.zip` is
 also published.
 
+**macOS (Intel, macOS 14 or later)**: unpack
+`sonicpi-cli_<version>_macos_x64.tar.gz` and run `./install.sh`. That
+installs into `~/.local`, or `/usr/local` with `sudo`. A per-user install
+registers the service as a launchd user agent. The package carries its own
+Ruby, so it needs no Homebrew. The binaries are not signed, so the script
+clears the download quarantine flag that Gatekeeper would otherwise act on.
+
 Then run:
 
 ```sh
@@ -109,6 +116,7 @@ The service writes everything the server reports to a session log:
 - **Linux**: `/var/log/sonic-pi/<user>/`. If that cannot be written, it
   uses `~/.local/state/sonic-pi-cli/log/`.
 - **Windows**: `%TEMP%\sonic-pi\`.
+- **macOS**: `~/Library/Logs/sonic-pi-cli/`, where Console.app shows it.
 
 The directory holds `sonicpi.log` (plain text, one tagged line per log
 line) and `events.jsonl` (the same events as JSON). Both are rotated at
@@ -311,7 +319,11 @@ background:
   installer (or later ran `sonicpi service install` as administrator). It
   runs as LocalSystem, with the installing user's `~/.sonic-pi` and
   `%TEMP%\sonic-pi`.
-- **Neither**: the first `sonicpi` command that needs the server starts
+- **macOS**: a launchd user agent, `io.github.alexdev404.sonicpid`, in
+  `~/Library/LaunchAgents`. It starts at login, in your GUI session, where
+  your audio is. `sonicpi service install` sets it up (the tarball's
+  `install.sh` runs it for you).
+- **None of these**: the first `sonicpi` command that needs the server starts
   `sonicpid` as an ordinary background process.
 
 ```sh
@@ -340,8 +352,9 @@ sonicpi service run           # in the foreground, printing everything
 - Those reports (logs, cues, errors, MIDI ports, Link) go to the session
   log and to any connected `sonicpi`. The CLI sends commands back over a
   local socket with a per-session token. The service publishes the socket
-  in `$XDG_RUNTIME_DIR/sonic-pi-cli/` (Linux) or `%LOCALAPPDATA%` /
-  `%ProgramData%\sonic-pi-cli\` (Windows).
+  in `$XDG_RUNTIME_DIR/sonic-pi-cli/` (Linux), `%LOCALAPPDATA%` /
+  `%ProgramData%\sonic-pi-cli\` (Windows) or
+  `~/Library/Application Support/sonic-pi-cli/run/` (macOS).
 - If the server dies, the service boots a new one.
 - The linter and formatter are Ruby (`lint/`). They run on the same Ruby
   as the server and load Sonic Pi's own language modules for their
@@ -353,9 +366,9 @@ sonicpi service run           # in the foreground, printing everything
 | --- | --- |
 | `cmd/sonicpi`, `internal/cli` | the CLI |
 | `cmd/sonicpid`, `internal/service` | the service |
-| `internal/osc`, `internal/events`, `internal/logfile`, `internal/prefs`, `internal/control`, `internal/svcmgr` | OSC; log events; the session log; the desktop's settings files; the CLI-service protocol; systemd and Windows service registration |
+| `internal/osc`, `internal/events`, `internal/logfile`, `internal/prefs`, `internal/control`, `internal/svcmgr` | OSC; log events; the session log; the desktop's settings files; the CLI-service protocol; systemd, launchd and Windows service registration |
 | `lint/` | the linter and formatter (`splint.rb`) and their tests |
-| `packaging/` | the systemd unit, Debian scripts, tarball installer and NSIS installer |
+| `packaging/` | the systemd unit, Debian scripts, the Linux and macOS tarball installers and the NSIS installer |
 | `scripts/` | building the server, staging, packaging, updating Sonic Pi |
 | `external/sonic-pi` | Sonic Pi itself (submodule) |
 
@@ -384,6 +397,15 @@ The Windows build is in [`.github/workflows/release.yml`](.github/workflows/rele
 It follows Sonic Pi's own CI: RubyInstaller with `rugged`, vcpkg for
 libsndfile, Visual Studio for SuperSonic, then NSIS.
 
+On macOS, `scripts/build-server-mac.sh` replaces `build-server-linux.sh`.
+It needs Xcode's command line tools, CMake, Rust, and `brew install
+autoconf automake libtool pkg-config ninja` for vcpkg. It runs Sonic Pi's
+own mac scripts, which build vcpkg's libsndfile, a private OpenSSL and a
+relocatable Ruby that is bundled in `app/server/native/ruby`. It then
+builds SuperSonic, and links the bundled Ruby to its OpenSSL by relative
+paths. The build fails if anything still links Homebrew.
+`scripts/package-mac.sh VERSION` makes the tarball.
+
 ## Releases
 
 [`.github/workflows/release.yml`](.github/workflows/release.yml) runs for
@@ -393,6 +415,7 @@ It builds:
 - `sonicpi-cli_<version>_ubuntu-24.04_amd64.deb` and `…_ubuntu-22.04_amd64.deb`
 - matching `.tar.gz` files for other distributions
 - `sonicpi-cli_<version>_windows_x64_installer.exe` and a portable `.zip`
+- `sonicpi-cli_<version>_macos_x64.tar.gz`, built on GitHub's Intel macOS runner
 - `SHA256SUMS.txt`
 
 and attaches them to the release for that tag. If the tag has no release
@@ -404,7 +427,7 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the Go and
-linter tests on Linux and Windows on every push.
+linter tests on Linux, Windows and macOS (Intel) on every push.
 
 ## Updating Sonic Pi
 

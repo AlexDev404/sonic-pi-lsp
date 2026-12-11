@@ -111,7 +111,7 @@ var Known = func() []Setting {
 		gui("prefs/enable-scsynth-inputs", "bool", "false", Restart, "Enable audio inputs (sound_in, live_audio)"),
 		only(5, gui("prefs/audio-output-device", "string", "", Restart, "Output device name (empty for the system default; see `sonicpi audio devices`)")),
 		only(5, gui("prefs/audio-input-device", "string", "", Restart, "Input device name (empty for none)")),
-		only(5, gui("prefs/audio-driver", "string", "", Restart, "Audio driver (ALSA, JACK, Windows Audio, ASIO...; empty for the default)")),
+		only(5, gui("prefs/audio-driver", "string", "", Restart, "Audio driver (ALSA, JACK, CoreAudio, Windows Audio, ASIO...; empty for the default)")),
 		only(5, rate),
 		only(5, buf),
 		only(5, gui("prefs/gamepad-enable", "bool", "true", Live, "Enable gamepad input")),

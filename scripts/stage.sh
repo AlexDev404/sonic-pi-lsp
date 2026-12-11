@@ -6,8 +6,8 @@
 #   DEST/sonic-pi/                  the Sonic Pi server, without the GUI,
 #                                   its docs or its examples
 #
-# Run it after scripts/build-server-*.sh and `make build`. Works on Linux
-# and in Git Bash on Windows.
+# Run it after scripts/build-server-*.sh and `make build`. Works on Linux,
+# on macOS and in Git Bash on Windows.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,6 +52,8 @@ for g in "$RB"/vendor/*/; do
 done
 cp -r "$SP/app/server/native" "$DEST/sonic-pi/app/server/"
 rm -f "$DEST/sonic-pi/app/server/native/.gitkeep" "$DEST/sonic-pi/app/server/native/"*.pdb
+# macOS: the previous bundled Ruby that mac-build-ruby.sh keeps as a fallback.
+rm -rf "$DEST/sonic-pi/app/server/native/ruby.prev"
 
 # Sonic Pi 4 only: the Tau release.
 TAU="$SP/app/server/beam/tau"

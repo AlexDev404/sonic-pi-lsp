@@ -1,6 +1,7 @@
 name: Release
 
-# Builds the CLI with the bundled Sonic Pi for Linux and Windows whenever a
+# Builds the CLI with the bundled Sonic Pi for Linux, Windows and macOS
+# (Intel) whenever a
 # tag is pushed (creating a GitHub release creates its tag), then attaches
 # the packages to the release of that tag, creating the release if the tag
 # was pushed without one. Run it by hand to rebuild a tag's packages.
@@ -88,6 +89,56 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: linux-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Intel)
+    runs-on: macos-15-intel
+    # Ruby, OpenSSL and vcpkg's libraries are built from source.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.REF }}
+          submodules: recursive
+
+      - name: Install build tools
+        # Build-time only: the build fails if anything links Homebrew.
+        run: brew install autoconf automake libtool pkg-config ninja
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build the Sonic Pi server
+        run: scripts/build-server-mac.sh
+
+      - name: Package
+        run: scripts/package-mac.sh "$TAG"
+
+      # Unpacked somewhere else, with Homebrew's Ruby out of the way, to show
+      # the package carries everything it runs on.
+      - name: Check the package
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/try"
+          cd "$RUNNER_TEMP/try/sonicpi-cli"
+          ./install.sh || true
+          B="$HOME/.local/bin/sonicpi"
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          "$B" version
+          "$B" doctor || true
+          sonic-pi/app/server/native/ruby/bin/ruby -ropenssl -e 'puts OpenSSL::OPENSSL_LIBRARY_VERSION'
+          printf 'use_synth :prophet\nplay 60\nsynth :grandpiano, note: 60, decay_scale: 2\n' > ok.rb
+          "$B" lint --use-defaults ok.rb
+          "$B" fmt --check ok.rb
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macos-x64
           path: dist/*
           if-no-files-found: error
 
@@ -200,7 +251,7 @@ jobs:
 
   publish:
     name: Attach to the release
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     # Publish whatever built, so one failing Linux flavour does not hold
     # back the rest.
     if: ${{ !cancelled() && needs.windows.result == 'success' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) }}

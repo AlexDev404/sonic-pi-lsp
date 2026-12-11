@@ -1,7 +1,7 @@
 name: CI
 
-# Fast checks on every push and pull request: the Go code on Linux and
-# Windows, and the linter against the bundled Sonic Pi.
+# Fast checks on every push and pull request: the Go code on Linux, Windows
+# and macOS (Intel), and the linter against the bundled Sonic Pi.
 on:
   push:
     branches: ["**"]
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [ubuntu-24.04, windows-2022, macos-15-intel]
     steps:
       # The linter reads Sonic Pi's Ruby server; the audio engine's own
       # submodule is not needed for tests.

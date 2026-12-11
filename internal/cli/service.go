@@ -324,8 +324,11 @@ func cmdDoctor(g *Globals, args []string) error {
 		native := filepath.Join(root, "app", "server", "native")
 		if major >= 5 {
 			engine := filepath.Join(native, "sonic-pi-supersonic")
-			if runtime.GOOS == "windows" {
+			switch runtime.GOOS {
+			case "windows":
 				engine = filepath.Join(native, "Sonic Pi - SuperSonic.exe")
+			case "darwin":
+				engine = filepath.Join(native, "Sonic Pi - SuperSonic")
 			}
 			_, err := os.Stat(engine)
 			check("SuperSonic audio engine", err == nil, orErr(engine, err))

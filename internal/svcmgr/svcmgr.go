@@ -1,7 +1,7 @@
 // Package svcmgr installs and controls the background service with the
-// platform's service manager: a systemd user unit on Linux and a Windows
-// service on Windows. When neither is available the service is started as
-// an ordinary background process.
+// platform's service manager: a systemd user unit on Linux, a launchd user
+// agent on macOS and a Windows service on Windows. When none is available
+// the service is started as an ordinary background process.
 package svcmgr
 
 import (
